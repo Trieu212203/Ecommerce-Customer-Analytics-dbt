@@ -1,0 +1,43 @@
+version: 2
+
+models:
+  - name: monthly_sales_performance
+    description: "Sales by calendar month. The last month in the source is incomplete (data ends 2011-12-09)."
+    columns:
+      - name: month_key
+        description: "First day of the month"
+        data_tests: [unique, not_null]
+      - name: monthly_revenue
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+
+  - name: customer_segment_metrics
+    description: "Customers, orders and revenue by RFM segment."
+    columns:
+      - name: rfm_segment
+        data_tests: [unique, not_null]
+      - name: total_revenue
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+
+  - name: product_performance_metrics
+    description: "Orders, customers and revenue by product."
+    columns:
+      - name: stock_code
+        data_tests: [unique, not_null]
+      - name: total_revenue
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+
+  - name: geographic_sales_metrics
+    description: "Orders, customers and revenue by country."
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+      - name: total_revenue
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}

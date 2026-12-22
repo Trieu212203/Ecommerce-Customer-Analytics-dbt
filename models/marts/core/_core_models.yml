@@ -1,0 +1,77 @@
+version: 2
+
+models:
+  - name: fact_sales
+    description: >
+      Sales lines. One row per distinct invoice line. (invoice_no, stock_code) is
+      not unique because an invoice can list the same product several times.
+    columns:
+      - name: sales_key
+        description: "Hash of the whole line"
+        data_tests: [unique, not_null]
+      - name: invoice_no
+        data_tests: [not_null]
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_id}
+      - name: stock_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_product'), field: stock_code}
+      - name: country
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_country'), field: country}
+      - name: revenue
+        description: "quantity * unit_price, before cancellations"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('stg_online_retail__orders'), compare_column: revenue}
+
+  - name: dim_customer
+    description: "One row per customer with RFM metrics, scores and segment."
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+      - name: recency
+        description: "Days since last order, counted from the day after the last order in the data"
+      - name: frequency
+        description: "Number of distinct invoices"
+      - name: monetary
+        description: "Total revenue"
+      - name: r_score
+        description: "Recency quintile, 5 is most recent"
+      - name: f_score
+        description: "Frequency quintile, 5 is most frequent"
+      - name: m_score
+        description: "Monetary quintile, 5 is highest. Not used by rfm_segment"
+      - name: rfm_segment
+        description: "Segment from the rfm_segments seed"
+        data_tests: [not_null]
+
+  - name: dim_product
+    description: "One row per stock code, with its most recent description."
+    columns:
+      - name: stock_code
+        data_tests: [unique, not_null]
+
+  - name: dim_country
+    description: "One row per country."
+    columns:
+      - name: country
+        data_tests: [unique, not_null]
+
+  - name: dim_date
+    description: "One row per calendar day between the first and last sale."
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]

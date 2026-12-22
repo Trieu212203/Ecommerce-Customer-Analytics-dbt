@@ -1,4 +1,6 @@
 -- dim_customer: RFM Analysis and Segmentation
+-- Grain: one row per customer
+-- customer_id breaks ntile ties so segments do not change between runs
 with orders as (
     select * from {{ ref('stg_online_retail__orders') }}
 ),
@@ -23,18 +25,16 @@ customer_metrics as (
 rfm_scores as (
     select
         *,
-        ntile(5) over (order by recency desc)    as r_score,
-        ntile(5) over (order by frequency asc)   as f_score,
-        ntile(5) over (order by monetary asc)    as m_score
+        ntile(5) over (order by recency desc, customer_id)  as r_score,
+        ntile(5) over (order by frequency asc, customer_id) as f_score,
+        ntile(5) over (order by monetary asc, customer_id)  as m_score
     from customer_metrics
 )
 
 select
-    *,
-    case
-        when r_score >= 4 and f_score >= 4 then 'Champions'
-        when r_score >= 4                  then 'Loyal'
-        when r_score <= 2                  then 'At Risk'
-        else 'General'
-    end as rfm_segment
+    rfm_scores.*,
+    segments.rfm_segment
 from rfm_scores
+left join {{ ref('rfm_segments') }} as segments
+    on rfm_scores.r_score = segments.r_score
+    and rfm_scores.f_score = segments.f_score

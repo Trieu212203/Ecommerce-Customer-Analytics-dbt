@@ -6,11 +6,11 @@ sources:
     schema: raw
     tables:
       - name: online_retail_data
-        description: "Original sales records from the online_retail store"
+        description: "Original sales records, all columns loaded as text"
         columns:
           - name: invoice_no
-            description: "Invoice number"
-            tests:
+            description: "Invoice number. A leading C marks a cancellation"
+            data_tests:
               - not_null
           - name: customer_id
-            description: "Unique customer ID"
+            description: "Customer ID. Empty for about 23% of rows"

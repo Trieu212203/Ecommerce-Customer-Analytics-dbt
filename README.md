@@ -50,7 +50,9 @@ Data flow:
 
 ## Core Models
 
-- `stg_online_retail__orders`: cleans and standardizes raw transactions
+- `base_online_retail__transactions`: types and deduplicates raw rows, and labels why a row is excluded
+- `stg_online_retail__orders`: valid sales lines
+- `stg_online_retail__rejected`: excluded lines with a `reject_reason`
 - `fact_sales`: transaction-level fact table
 - `dim_customer`: customer metrics and RFM-based segments
 - `dim_product`, `dim_date`, `dim_country`: supporting dimensions
@@ -85,8 +87,12 @@ graph LR
     %% Silver Layer
     %% ======================
     subgraph Silver [STAGING Layer]
+        L[[base_online_retail__transactions]]
         B[[stg_online_retail__orders]]
-        A --> B
+        R[[stg_online_retail__rejected]]
+        A --> L
+        L --> B
+        L --> R
     end
 
     %% ======================
@@ -137,7 +143,7 @@ graph LR
     classDef mart fill:#ffd700,stroke:#333,stroke-width:2px,color:#111;
 
     class A raw;
-    class B stg;
+    class B,L,R stg;
     class C,D,E,F,G mart;
     class H,I,J,K mart;
 ```
@@ -160,4 +166,13 @@ pip install -r requirements.txt
 python scripts/ingest.py
 dotenv run -- dbt debug --profiles-dir .
 dotenv run -- dbt build --profiles-dir .
+```
+
+`dbt build` loads the seeds, builds the models and runs the tests. Segment rules live in `seeds/rfm_segments.csv` and country renames in `seeds/country_names.csv`.
+
+To browse the model docs and lineage:
+
+```bash
+dotenv run -- dbt docs generate --profiles-dir .
+dotenv run -- dbt docs serve --profiles-dir .
 ```
