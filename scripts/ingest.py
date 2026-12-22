@@ -9,13 +9,16 @@ import os
 
 import pandas as pd
 import psycopg2
+from dotenv import load_dotenv
+
+load_dotenv()
 
 DB_CONFIG = {
-    "host": "localhost",
-    "port": 5432,
-    "dbname": "online_retail",
-    "user": "dbt_user",
-    "password": "dbt_password",
+    "host": os.environ["POSTGRES_HOST"],
+    "port": os.environ["POSTGRES_PORT"],
+    "dbname": os.environ["POSTGRES_DB"],
+    "user": os.environ["POSTGRES_USER"],
+    "password": os.environ["POSTGRES_PASSWORD"],
 }
 
 XLSX_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "raw", "online_retail_II.xlsx")

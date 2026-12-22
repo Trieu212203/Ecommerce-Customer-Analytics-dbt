@@ -144,10 +144,20 @@ graph LR
 
 ## How to Run
 
+1. Download [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and save it as `data/raw/online_retail_II.xlsx`.
+2. Create your local config, then set `POSTGRES_PASSWORD` in `.env`. Both files are git-ignored.
+
 ```bash
-docker-compose up -d
+cp .env.example .env
+cp profiles.yml.example profiles.yml
+```
+
+3. Run the pipeline from the repo root. `dotenv run` passes the values in `.env` to dbt.
+
+```bash
+docker compose up -d
 pip install -r requirements.txt
 python scripts/ingest.py
-dbt run --profiles-dir .
-dbt test --profiles-dir .
+dotenv run -- dbt debug --profiles-dir .
+dotenv run -- dbt build --profiles-dir .
 ```
