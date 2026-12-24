@@ -2,6 +2,20 @@
 
 End-to-end analytics engineering project using **Python**, **PostgreSQL**, **dbt**, and **Power BI**.
 
+## Key Results
+
+A UK online gift retailer, December 2009 to 9 December 2011: £17.08M revenue, 36,648 orders and 5,856 customers.
+
+| Finding | Suggested action |
+|---|---|
+| **Growth has stalled.** January to November revenue was £7.66M in 2010 and £7.67M in 2011 (+0.1%). | Look for growth in repeat purchases and new markets, not only in the seasonal peak. |
+| **A quarter of customers bring in most of the revenue.** The 1,462 Champions generate 69%. | Protect this group first: account care, early access, stock priority. |
+| **362 frequent buyers have gone quiet.** At Risk customers spent £3,088 each on average, and their last order was at least 187 days before the data ends. | Start win-back here. Hibernating customers spent £556 each, so they are a lower priority. |
+| **Sales peak in autumn.** September to November made 39% of January to November revenue in 2010 and 40% in 2011. | Plan stock and campaigns before September. |
+| **The UK makes 84% of revenue.** Ireland is next with 3.5%. | Test expansion in Ireland, the Netherlands and Germany, the three largest markets abroad. |
+
+**Limits.** Sales without a customer ID (£2.58M) are left out because RFM needs a customer. The data is observational, so the actions above are hypotheses to test, not proven effects.
+
 ## Overview
 
 This project transforms raw e-commerce transaction data into analytics-ready models for reporting and decision-making.
@@ -26,6 +40,8 @@ Technical goals:
 
 ## Dashboard preview
 ![Overview](bi/visual.jpg)
+
+This screenshot predates the current segment names. It shows Promising as Loyal, and At Risk and Hibernating together as At Risk.
 
 
 ## Pipeline
@@ -207,6 +223,17 @@ dotenv run -- dbt docs serve --profiles-dir .
 - **Revenue** is `quantity * unit_price` of valid sales, before returns. **Net revenue** subtracts cancelled product lines in the month they were cancelled.
 - **Valid sales** have a customer ID, a positive quantity, a price of zero or more and a product code. `rejected_transactions_summary` shows the rest.
 - **Exact duplicate rows** count once. The source has no line number, so a genuine repeated line cannot be told apart from a duplicate.
+- **RFM segments** use recency and frequency quintiles, where 5 is best:
+
+  | Segment | Recency | Frequency | Meaning |
+  |---|---|---|---|
+  | Champions | 4-5 | 4-5 | Bought recently, buy often |
+  | Promising | 4-5 | 1-3 | Bought recently, few orders so far |
+  | General | 3 | 1-5 | Middle recency |
+  | At Risk | 1-2 | 4-5 | Used to buy often, now quiet |
+  | Hibernating | 1-2 | 1-3 | Few orders, long ago |
+
+  Quintiles split customers into equal groups, so segment sizes are partly set by the method. Compare revenue and spend per customer rather than size alone.
 - **Segment rules** live in `seeds/rfm_segments.csv` and **country renames** in `seeds/country_names.csv`.
 
 ## Development
