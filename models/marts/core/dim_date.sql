@@ -9,8 +9,7 @@ with date_range as (
 ),
 
 date_spine as (
-    select
-        generate_series(start_date, end_date, interval '1 day')::date as date_key
+    select generate_series(start_date, end_date, interval '1 day')::date as date_key
     from date_range
 )
 
@@ -20,6 +19,6 @@ select
     extract(quarter from date_key)::int   as quarter,
     extract(month from date_key)::int     as month,
     extract(day from date_key)::int       as day,
-    to_char(date_key, 'Day')              as day_name,
-    to_char(date_key, 'Month')            as month_name
+    to_char(date_key, 'FMDay')            as day_name,
+    to_char(date_key, 'FMMonth')          as month_name
 from date_spine

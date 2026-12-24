@@ -1,0 +1,37 @@
+name: ecommerce_analytics
+version: "1.0.0"
+config-version: 2
+
+profile: ecommerce_analytics
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+# Schemas resolve to <target schema>_<+schema>. Power BI and the app read
+# public_marts, which only the prod target builds.
+models:
+  ecommerce_analytics:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+      +contract:
+        enforced: true
+
+seeds:
+  ecommerce_analytics:
+    +schema: staging
+
+snapshots:
+  ecommerce_analytics:
+    +schema: snapshots

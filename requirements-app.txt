@@ -1,0 +1,3 @@
+# App only. Install with requirements.txt.
+altair==6.4.0
+streamlit==1.69.0

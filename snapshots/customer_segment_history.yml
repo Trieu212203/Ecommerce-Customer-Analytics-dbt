@@ -1,0 +1,10 @@
+version: 2
+
+snapshots:
+  - name: customer_segment_history
+    relation: ref('dim_customer')
+    description: "Every segment each customer has held. A row is added when a build changes rfm_segment."
+    config:
+      unique_key: customer_id
+      strategy: check
+      check_cols: [rfm_segment]

@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: base_online_retail__transactions
+    description: >
+      Typed and deduplicated transactions. reject_reason holds the first rule a
+      row breaks and is null for valid sales. Only staging models should read this.
+    columns:
+      - name: reject_reason
+        description: "Why the row is not a sale, null when it is"
+      - name: is_product
+        description: "False for codes made only of letters, such as POST or DOT"
+
+  - name: stg_online_retail__orders
+    description: "Valid sales lines. One row per distinct invoice line."
+    columns:
+      - name: invoice_no
+        data_tests: [not_null]
+      - name: stock_code
+        data_tests: [not_null]
+      - name: invoice_date
+        data_tests: [not_null]
+      - name: customer_id
+        data_tests: [not_null]
+      - name: country
+        description: "Country name after applying the country_names seed"
+        data_tests: [not_null]
+      - name: revenue
+        description: "quantity * unit_price. Zero for free items"
+        data_tests: [not_null]
+
+  - name: stg_online_retail__rejected
+    description: "Lines excluded from sales, kept so the exclusions can be audited."
+    columns:
+      - name: reject_reason
+        description: "First matching rule, in the order listed in the base model"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [cancellation, invalid_quantity, invalid_price, non_product_code, missing_customer]
+
+unit_tests:
+  - name: reject_reason_rules
+    description: "Each exclusion rule catches its case and valid sales pass"
+    model: base_online_retail__transactions
+    given:
+      - input: source('online_retail', 'online_retail_data')
+        rows:
+          - {invoice_no: "1", stock_code: "22041", quantity: "2", invoice_date: "2011-01-01", unit_price: "1.5", customer_id: "10", country: "EIRE"}
+          - {invoice_no: "1", stock_code: "22041", quantity: "2", invoice_date: "2011-01-01", unit_price: "1.5", customer_id: "10", country: "EIRE"}
+          - {invoice_no: "2", stock_code: "22041", quantity: "1", invoice_date: "2011-01-01", unit_price: "0", customer_id: "10", country: "France"}
+          - {invoice_no: "C3", stock_code: "22041", quantity: "-1", invoice_date: "2011-01-01", unit_price: "1", customer_id: "10", country: "France"}
+          - {invoice_no: "4", stock_code: "22041", quantity: "-1", invoice_date: "2011-01-01", unit_price: "0", customer_id: "", country: "France"}
+          - {invoice_no: "5", stock_code: "22041", quantity: "1", invoice_date: "2011-01-01", unit_price: "-1", customer_id: "10", country: "France"}
+          - {invoice_no: "6", stock_code: "POST", quantity: "1", invoice_date: "2011-01-01", unit_price: "18", customer_id: "10", country: "France"}
+          - {invoice_no: "7", stock_code: "22041", quantity: "1", invoice_date: "2011-01-01", unit_price: "1", customer_id: "", country: "France"}
+      - input: ref('country_names')
+        rows:
+          - {source_country: "EIRE", country: "Ireland"}
+    expect:
+      rows:
+        - {invoice_no: "1", country: "Ireland", revenue: 3.0, reject_reason: null}
+        - {invoice_no: "2", country: "France", revenue: 0, reject_reason: null}
+        - {invoice_no: "C3", country: "France", revenue: -1, reject_reason: "cancellation"}
+        - {invoice_no: "4", country: "France", revenue: 0, reject_reason: "invalid_quantity"}
+        - {invoice_no: "5", country: "France", revenue: -1, reject_reason: "invalid_price"}
+        - {invoice_no: "6", country: "France", revenue: 18, reject_reason: "non_product_code"}
+        - {invoice_no: "7", country: "France", revenue: 1, reject_reason: "missing_customer"}

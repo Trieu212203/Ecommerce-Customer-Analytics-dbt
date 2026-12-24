@@ -1,0 +1,214 @@
+version: 2
+
+models:
+  - name: monthly_sales_performance
+    description: >
+      Sales and returns by calendar month. Returns count in the month they were
+      cancelled.
+    columns:
+      - name: month_key
+        data_type: date
+        description: "First day of the month"
+        data_tests:
+          - unique
+          - not_null
+      - name: year
+        data_type: integer
+        description: "Calendar year"
+      - name: month
+        data_type: integer
+        description: "Month, 1 to 12"
+      - name: month_label
+        data_type: text
+        description: "Month as Mon YYYY"
+      - name: order_count
+        data_type: bigint
+        description: "Distinct invoices"
+      - name: customer_count
+        data_type: bigint
+        description: "Distinct customers. Do not sum across months"
+      - name: monthly_revenue
+        data_type: numeric
+        description: "Revenue in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+      - name: total_quantity
+        data_type: bigint
+        description: "Units sold"
+      - name: avg_order_value
+        data_type: numeric
+        description: "monthly_revenue / order_count"
+      - name: returned_revenue
+        data_type: numeric
+        description: "Value of cancelled lines in GBP"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_returns'), compare_column: returned_revenue}
+      - name: net_revenue
+        data_type: numeric
+        description: "monthly_revenue - returned_revenue"
+      - name: is_partial_month
+        data_type: boolean
+        description: "True when the data ends before the month does"
+        data_tests:
+          - not_null
+
+  - name: customer_segment_metrics
+    description: >
+      Customers, orders and revenue by RFM segment.
+    columns:
+      - name: rfm_segment
+        data_type: text
+        description: "RFM segment"
+        data_tests:
+          - unique
+          - not_null
+      - name: total_customers
+        data_type: bigint
+        description: "Customers in the segment"
+      - name: total_revenue
+        data_type: numeric
+        description: "Revenue in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+      - name: total_orders
+        data_type: numeric
+        description: "Orders by these customers"
+      - name: aov
+        data_type: numeric
+        description: "total_revenue / total_orders"
+
+  - name: customer_cohort_retention
+    description: >
+      Share of each first-order cohort that orders again N months later. The first
+      cohort also holds customers who first ordered before the data starts, so its
+      retention is not comparable with later cohorts.
+    columns:
+      - name: cohort_month
+        data_type: date
+        description: "Month of the first order in the data"
+        data_tests:
+          - not_null
+      - name: months_since_first_order
+        data_type: integer
+        description: "0 is the first-order month"
+        data_tests:
+          - not_null
+      - name: cohort_size
+        data_type: bigint
+        description: "Customers in the cohort"
+      - name: active_customers
+        data_type: bigint
+        description: "Cohort customers who ordered in that month"
+      - name: retention_pct
+        data_type: numeric
+        description: "active_customers / cohort_size, in percent"
+        data_tests:
+          - not_null
+
+  - name: product_performance_metrics
+    description: >
+      Orders, customers and revenue by product.
+    columns:
+      - name: stock_code
+        data_type: varchar
+        description: "Product code"
+        data_tests:
+          - unique
+          - not_null
+      - name: description
+        data_type: text
+        description: "Most recent product description"
+      - name: order_count
+        data_type: bigint
+        description: "Distinct invoices"
+      - name: customer_count
+        data_type: bigint
+        description: "Distinct customers"
+      - name: total_quantity
+        data_type: bigint
+        description: "Units sold"
+      - name: total_revenue
+        data_type: numeric
+        description: "Revenue in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+      - name: avg_unit_price
+        data_type: numeric
+        description: "Mean price across lines, not weighted by quantity"
+      - name: returned_revenue
+        data_type: numeric
+        description: "Value of cancelled lines in GBP. Leaves out returns of products with no sale in the data"
+      - name: net_revenue
+        data_type: numeric
+        description: "total_revenue - returned_revenue. Can be negative when the sale predates the data"
+
+  - name: geographic_sales_metrics
+    description: >
+      Orders, customers and revenue by country.
+    columns:
+      - name: country
+        data_type: text
+        description: "Country name"
+        data_tests:
+          - unique
+          - not_null
+      - name: total_orders
+        data_type: bigint
+        description: "Distinct invoices"
+      - name: total_customers
+        data_type: bigint
+        description: "Distinct customers"
+      - name: total_quantity
+        data_type: bigint
+        description: "Units sold"
+      - name: total_revenue
+        data_type: numeric
+        description: "Revenue in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+      - name: avg_order_value
+        data_type: numeric
+        description: "total_revenue / total_orders"
+      - name: revenue_pct
+        data_type: numeric
+        description: "Share of all revenue, in percent"
+
+  - name: rejected_transactions_summary
+    description: >
+      What the sales figures leave out, by reason. Each line counts once, under the
+      first rule it breaks.
+    columns:
+      - name: reject_reason
+        data_type: text
+        description: "Rule that excluded the line"
+        data_tests:
+          - unique
+          - not_null
+      - name: line_count
+        data_type: bigint
+        description: "Distinct lines excluded"
+      - name: line_value
+        data_type: numeric
+        description: "quantity * unit_price of those lines in GBP. Negative for cancellations"
+
+unit_tests:
+  - name: monthly_net_revenue_and_partial_month
+    description: "Returns reduce the month they happen in, and only an unfinished last month is partial"
+    model: monthly_sales_performance
+    given:
+      - input: ref('fact_sales')
+        rows:
+          - {invoice_no: "1", customer_id: "10", date_key: "2011-01-31", quantity: 1, revenue: 100}
+          - {invoice_no: "2", customer_id: "10", date_key: "2011-02-09", quantity: 2, revenue: 50}
+      - input: ref('fact_returns')
+        rows:
+          - {invoice_no: "C3", date_key: "2011-02-05", returned_revenue: 30}
+    expect:
+      rows:
+        - {month_key: "2011-01-01", monthly_revenue: 100, returned_revenue: 0, net_revenue: 100, is_partial_month: false}
+        - {month_key: "2011-02-01", monthly_revenue: 50, returned_revenue: 30, net_revenue: 20, is_partial_month: true}

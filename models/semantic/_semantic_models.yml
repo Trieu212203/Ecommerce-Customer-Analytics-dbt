@@ -1,0 +1,88 @@
+version: 2
+
+semantic_models:
+  - name: sales
+    description: "Sales lines"
+    model: ref('fact_sales')
+    defaults:
+      agg_time_dimension: date_key
+    entities:
+      - {name: sale, type: primary, expr: sales_key}
+      - {name: customer, type: foreign, expr: customer_id}
+      - {name: product, type: foreign, expr: stock_code}
+    dimensions:
+      - name: date_key
+        type: time
+        type_params: {time_granularity: day}
+      - {name: country, type: categorical}
+    measures:
+      - {name: revenue, agg: sum}
+      - {name: orders, agg: count_distinct, expr: invoice_no}
+      - {name: customers, agg: count_distinct, expr: customer_id}
+
+  - name: returns
+    description: "Cancelled lines"
+    model: ref('fact_returns')
+    defaults:
+      agg_time_dimension: date_key
+    entities:
+      - {name: return, type: primary, expr: return_key}
+      - {name: customer, type: foreign, expr: customer_id}
+      - {name: product, type: foreign, expr: stock_code}
+    dimensions:
+      - name: date_key
+        type: time
+        type_params: {time_granularity: day}
+      - {name: country, type: categorical}
+    measures:
+      - {name: returned_revenue, agg: sum}
+
+  - name: customers
+    description: "Customer attributes"
+    model: ref('dim_customer')
+    entities:
+      - {name: customer, type: primary, expr: customer_id}
+    dimensions:
+      - {name: rfm_segment, type: categorical}
+
+metrics:
+  - name: revenue
+    label: Revenue
+    description: "Value of valid sales in GBP, before returns"
+    type: simple
+    type_params: {measure: revenue}
+
+  - name: orders
+    label: Orders
+    description: "Distinct sales invoices"
+    type: simple
+    type_params: {measure: orders}
+
+  - name: customers
+    label: Customers
+    description: "Distinct customers who ordered"
+    type: simple
+    type_params: {measure: customers}
+
+  - name: returned_revenue
+    label: Returned revenue
+    description: "Value of cancelled lines in GBP, in the period they were cancelled"
+    type: simple
+    type_params:
+      measure:
+        name: returned_revenue
+        fill_nulls_with: 0
+
+  - name: average_order_value
+    label: Average order value
+    description: "Revenue per order"
+    type: ratio
+    type_params: {numerator: revenue, denominator: orders}
+
+  - name: net_revenue
+    label: Net revenue
+    description: "Revenue minus returned revenue"
+    type: derived
+    type_params:
+      expr: revenue - returned_revenue
+      metrics: [revenue, returned_revenue]

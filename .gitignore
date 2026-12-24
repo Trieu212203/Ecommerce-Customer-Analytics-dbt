@@ -22,14 +22,13 @@ dbt_packages/
 logs/
 profiles.yml
 .user.yml
-dbt_project.yml
-package-lock.yml
-packages.yml
+
 # ======================
 # Environment
 # ======================
 .env
 .env.*
+!.env.example
 
 # ======================
 # Data (IGNORE ALL)

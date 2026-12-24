@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: country_names
+    description: "Renames source country codes. Countries not listed keep their source name."
+    columns:
+      - name: source_country
+        data_tests: [unique, not_null]
+      - name: country
+        data_tests: [not_null]
+
+  - name: rfm_segments
+    description: "Segment for each recency and frequency score pair. Edit here to change segment rules."
+    config:
+      column_types: {r_score: integer, f_score: integer}
+    columns:
+      - name: rfm_segment
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Champions, Loyal, At Risk, General]
