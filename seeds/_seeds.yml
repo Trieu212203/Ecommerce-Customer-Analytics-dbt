@@ -19,4 +19,4 @@ seeds:
           - not_null
           - accepted_values:
               arguments:
-                values: [Champions, Loyal, At Risk, General]
+                values: [Champions, Promising, General, At Risk, Hibernating]
