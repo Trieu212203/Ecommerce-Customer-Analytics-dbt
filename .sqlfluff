@@ -1,0 +1,16 @@
+[sqlfluff]
+dialect = postgres
+templater = jinja
+max_line_length = 110
+# LT01 rejects aligned aliases. ST06 reorders columns, which the mart contracts fix.
+exclude_rules = LT01, AM04, RF02, RF04, ST06
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = macros
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower

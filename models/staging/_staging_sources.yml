@@ -7,6 +7,10 @@ sources:
     tables:
       - name: online_retail_data
         description: "Original sales records, all columns loaded as text"
+        config:
+          loaded_at_field: _loaded_at
+          freshness:
+            warn_after: {count: 30, period: day}
         columns:
           - name: invoice_no
             description: "Invoice number. A leading C marks a cancellation"
@@ -14,3 +18,7 @@ sources:
               - not_null
           - name: customer_id
             description: "Customer ID. Empty for about 23% of rows"
+          - name: _source_sheet
+            description: "Workbook sheet the row came from"
+          - name: _loaded_at
+            description: "When the ingest script loaded the row"

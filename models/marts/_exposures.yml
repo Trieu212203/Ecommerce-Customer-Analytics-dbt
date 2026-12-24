@@ -1,0 +1,35 @@
+version: 2
+
+exposures:
+  - name: power_bi_sales_dashboard
+    label: Power BI sales dashboard
+    type: dashboard
+    maturity: high
+    description: "bi/visual.pbix. Reads the public_marts schema."
+    owner:
+      name: Trieu212203
+    depends_on:
+      - ref('fact_sales')
+      - ref('dim_customer')
+      - ref('dim_date')
+      - ref('dim_country')
+      - ref('dim_product')
+      - ref('monthly_sales_performance')
+      - ref('customer_segment_metrics')
+      - ref('product_performance_metrics')
+      - ref('geographic_sales_metrics')
+
+  - name: streamlit_sales_app
+    label: Streamlit sales app
+    type: application
+    maturity: medium
+    description: "app/dashboard.py"
+    owner:
+      name: Trieu212203
+    depends_on:
+      - ref('monthly_sales_performance')
+      - ref('customer_segment_metrics')
+      - ref('customer_cohort_retention')
+      - ref('product_performance_metrics')
+      - ref('geographic_sales_metrics')
+      - ref('rejected_transactions_summary')

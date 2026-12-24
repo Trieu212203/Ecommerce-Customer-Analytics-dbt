@@ -8,6 +8,8 @@ models:
     columns:
       - name: reject_reason
         description: "Why the row is not a sale, null when it is"
+      - name: is_product
+        description: "False for codes made only of letters, such as POST or DOT"
 
   - name: stg_online_retail__orders
     description: "Valid sales lines. One row per distinct invoice line."

@@ -7,71 +7,225 @@ models:
       not unique because an invoice can list the same product several times.
     columns:
       - name: sales_key
+        data_type: text
         description: "Hash of the whole line"
-        data_tests: [unique, not_null]
+        data_tests:
+          - unique
+          - not_null
       - name: invoice_no
-        data_tests: [not_null]
+        data_type: varchar
+        description: "Invoice number"
+        data_tests:
+          - not_null
       - name: date_key
+        data_type: date
+        description: "Invoice date"
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('dim_date'), field: date_key}
       - name: customer_id
+        data_type: text
+        description: "Customer who placed the order"
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('dim_customer'), field: customer_id}
       - name: stock_code
+        data_type: varchar
+        description: "Product code"
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('dim_product'), field: stock_code}
+      - name: description
+        data_type: text
+        description: "Product description as written on the invoice"
+      - name: quantity
+        data_type: integer
+        description: "Units sold"
+        data_tests:
+          - not_null
+      - name: unit_price
+        data_type: numeric
+        description: "Price per unit in GBP. Zero for free items"
+        data_tests:
+          - not_null
+      - name: revenue
+        data_type: numeric
+        description: "quantity * unit_price in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('stg_online_retail__orders'), compare_column: revenue}
       - name: country
+        data_type: text
+        description: "Country of the customer on this invoice"
         data_tests:
           - not_null
           - relationships:
               arguments: {to: ref('dim_country'), field: country}
-      - name: revenue
-        description: "quantity * unit_price, before cancellations"
+
+  - name: fact_returns
+    description: >
+      Cancelled product lines for known customers. One row per distinct cancelled
+      line. The source does not link a cancellation to its original sale, so the
+      customer or product may be missing from the sales dimensions.
+    columns:
+      - name: return_key
+        data_type: text
+        description: "Hash of the whole line"
         data_tests:
-          - total_matches:
-              arguments: {compare_to: ref('stg_online_retail__orders'), compare_column: revenue}
+          - unique
+          - not_null
+      - name: invoice_no
+        data_type: varchar
+        description: "Cancellation number, starting with C"
+        data_tests:
+          - not_null
+      - name: date_key
+        data_type: date
+        description: "Cancellation date"
+        data_tests:
+          - not_null
+      - name: customer_id
+        data_type: text
+        description: "Customer who returned the goods"
+        data_tests:
+          - not_null
+      - name: stock_code
+        data_type: varchar
+        description: "Product code"
+        data_tests:
+          - not_null
+      - name: quantity
+        data_type: integer
+        description: "Units returned, as a positive number"
+        data_tests:
+          - not_null
+      - name: unit_price
+        data_type: numeric
+        description: "Price per unit in GBP"
+        data_tests:
+          - not_null
+      - name: returned_revenue
+        data_type: numeric
+        description: "Value returned in GBP, as a positive number"
+        data_tests:
+          - not_null
+      - name: country
+        data_type: text
+        description: "Country of the customer on this cancellation"
+        data_tests:
+          - not_null
 
   - name: dim_customer
-    description: "One row per customer with RFM metrics, scores and segment."
+    description: >
+      One row per customer with at least one valid sale, with RFM metrics, scores
+      and segment. Scores are quintiles, so customers with equal values can get
+      different scores; customer_id decides, which keeps results stable.
     columns:
       - name: customer_id
-        data_tests: [unique, not_null]
+        data_type: text
+        description: "Customer ID from the source"
+        data_tests:
+          - unique
+          - not_null
       - name: recency
+        data_type: integer
         description: "Days since last order, counted from the day after the last order in the data"
       - name: frequency
+        data_type: bigint
         description: "Number of distinct invoices"
       - name: monetary
-        description: "Total revenue"
+        data_type: numeric
+        description: "Total revenue in GBP, before returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('fact_sales'), compare_column: revenue}
+      - name: first_order_date
+        data_type: date
+        description: "Date of the first order in the data"
+        data_tests:
+          - not_null
+      - name: last_order_date
+        data_type: date
+        description: "Date of the most recent order"
+        data_tests:
+          - not_null
       - name: r_score
+        data_type: integer
         description: "Recency quintile, 5 is most recent"
       - name: f_score
+        data_type: integer
         description: "Frequency quintile, 5 is most frequent"
       - name: m_score
+        data_type: integer
         description: "Monetary quintile, 5 is highest. Not used by rfm_segment"
       - name: rfm_segment
+        data_type: text
         description: "Segment from the rfm_segments seed"
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Champions, Loyal, At Risk, General]
 
   - name: dim_product
-    description: "One row per stock code, with its most recent description."
+    description: >
+      One row per stock code, with its most recent description.
     columns:
       - name: stock_code
-        data_tests: [unique, not_null]
+        data_type: varchar
+        description: "Product code"
+        data_tests:
+          - unique
+          - not_null
+      - name: description
+        data_type: text
+        description: "Most recent product description"
 
   - name: dim_country
-    description: "One row per country."
+    description: >
+      One row per country.
     columns:
+      - name: country_id
+        data_type: bigint
+        description: "Row number by name. Changes when countries are added, so join on country"
       - name: country
-        data_tests: [unique, not_null]
+        data_type: text
+        description: "Country name after applying the country_names seed"
+        data_tests:
+          - unique
+          - not_null
 
   - name: dim_date
-    description: "One row per calendar day between the first and last sale."
+    description: >
+      One row per calendar day between the first and last sale.
+    time_spine:
+      standard_granularity_column: date_key
     columns:
       - name: date_key
-        data_tests: [unique, not_null]
+        data_type: date
+        description: "Calendar day"
+        granularity: day
+        data_tests:
+          - unique
+          - not_null
+      - name: year
+        data_type: integer
+        description: "Calendar year"
+      - name: quarter
+        data_type: integer
+        description: "Quarter, 1 to 4"
+      - name: month
+        data_type: integer
+        description: "Month, 1 to 12"
+      - name: day
+        data_type: integer
+        description: "Day of month"
+      - name: day_name
+        data_type: text
+        description: "Weekday name"
+      - name: month_name
+        data_type: text
+        description: "Month name"

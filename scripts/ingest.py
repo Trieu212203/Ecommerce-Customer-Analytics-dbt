@@ -1,114 +1,113 @@
 """
-Load online_retail XLSX data (2 sheets) into PostgreSQL.
-Reads both sheets from online_retail_II.xlsx, concatenates them,
-then streams into PostgreSQL via copy_expert for maximum performance.
+Load the Online Retail II workbook into raw.online_retail_data.
+
+Every sheet is loaded as text (ELT) plus load metadata. The table is replaced in
+one transaction, so a failed load leaves the previous data in place.
 """
 
+import argparse
 import io
+import logging
 import os
+from pathlib import Path
 
 import pandas as pd
 import psycopg2
 from dotenv import load_dotenv
 
-load_dotenv()
-
-DB_CONFIG = {
-    "host": os.environ["POSTGRES_HOST"],
-    "port": os.environ["POSTGRES_PORT"],
-    "dbname": os.environ["POSTGRES_DB"],
-    "user": os.environ["POSTGRES_USER"],
-    "password": os.environ["POSTGRES_PASSWORD"],
-}
-
-XLSX_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "raw", "online_retail_II.xlsx")
+DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "raw" / "online_retail_II.xlsx"
 
 # Mapping: xlsx column name → target DB column name
 COLUMN_MAP = {
-    "Invoice":      "invoice_no",
-    "StockCode":    "stock_code",
-    "Description":  "description",
-    "Quantity":     "quantity",
-    "InvoiceDate":  "invoice_date",
-    "Price":        "unit_price",
-    "Customer ID":  "customer_id",
-    "Country":      "country",
+    "Invoice": "invoice_no",
+    "StockCode": "stock_code",
+    "Description": "description",
+    "Quantity": "quantity",
+    "InvoiceDate": "invoice_date",
+    "Price": "unit_price",
+    "Customer ID": "customer_id",
+    "Country": "country",
 }
+LOAD_COLUMNS = [*COLUMN_MAP.values(), "_source_sheet"]
+
+# ALTER covers tables created before the metadata columns existed. The table is
+# never dropped because dbt views depend on it.
+DDL = """
+    CREATE SCHEMA IF NOT EXISTS raw;
+    CREATE TABLE IF NOT EXISTS raw.online_retail_data (
+        invoice_no   VARCHAR(50),
+        stock_code   VARCHAR(50),
+        description  TEXT,
+        quantity     VARCHAR(50),
+        invoice_date VARCHAR(50),
+        unit_price   VARCHAR(50),
+        customer_id  VARCHAR(50),
+        country      VARCHAR(100)
+    );
+    ALTER TABLE raw.online_retail_data
+        ADD COLUMN IF NOT EXISTS _source_sheet TEXT,
+        ADD COLUMN IF NOT EXISTS _loaded_at TIMESTAMPTZ DEFAULT now();
+"""
+
+log = logging.getLogger("ingest")
 
 
-def load_sheets(xlsx_path: str) -> pd.DataFrame:
-    """Read all sheets from the xlsx file and concatenate them."""
-    xl = pd.ExcelFile(xlsx_path, engine="openpyxl")
-    sheets = []
-    for sheet in xl.sheet_names:
-        print(f"  Reading sheet: '{sheet}'...")
-        df = xl.parse(sheet, dtype=str)  # keep everything as string → ELT pattern
+def load_sheets(path: Path) -> pd.DataFrame:
+    """Read every sheet as text and stack them, using the DB column names."""
+    frames = []
+    for sheet, df in pd.read_excel(path, sheet_name=None, dtype=str, engine="openpyxl").items():
+        missing = set(COLUMN_MAP) - set(df.columns)
+        if missing:
+            raise ValueError(f"Sheet '{sheet}' is missing columns: {sorted(missing)}")
+        df = df.rename(columns=COLUMN_MAP)
         df["_source_sheet"] = sheet
-        sheets.append(df)
-    return pd.concat(sheets, ignore_index=True)
+        frames.append(df[LOAD_COLUMNS])
+        log.info("Read %s rows from sheet '%s'", f"{len(df):,}", sheet)
+
+    rows = pd.concat(frames, ignore_index=True)
+    if rows.empty:
+        raise ValueError(f"No rows found in {path}")
+    return rows
 
 
-def main():
-    # ── 1. Read XLSX ──────────────────────────────────────────────────────────
-    abs_path = os.path.abspath(XLSX_PATH)
-    print(f"Reading XLSX from: {abs_path}")
-    df = load_sheets(abs_path)
-
-    # Rename to DB column names (drop any extra columns incl. _source_sheet)
-    df = df.rename(columns=COLUMN_MAP)
-    db_cols = list(COLUMN_MAP.values())
-    df = df[db_cols]          # select only the target columns, in order
-
-    # Replace NaN with empty string so COPY handles nulls as empty
-    df = df.fillna("")
-
-    print(f"Total rows loaded from all sheets: {len(df):,}")
-
-    # ── 2. Connect to PostgreSQL ──────────────────────────────────────────────
-    conn = psycopg2.connect(**DB_CONFIG)
-    conn.autocommit = True
-    cur = conn.cursor()
-
-    # ── 3. DDL ────────────────────────────────────────────────────────────────
-    print("Creating schema 'raw'...")
-    cur.execute("CREATE SCHEMA IF NOT EXISTS raw;")
-
-    print("Recreating table 'raw.online_retail_data'...")
-    cur.execute("DROP TABLE IF EXISTS raw.online_retail_data CASCADE;")
-    cur.execute("""
-        CREATE TABLE raw.online_retail_data (
-            invoice_no   VARCHAR(50),
-            stock_code   VARCHAR(50),
-            description  TEXT,
-            quantity     VARCHAR(50),
-            invoice_date VARCHAR(50),
-            unit_price   VARCHAR(50),
-            customer_id  VARCHAR(50),
-            country      VARCHAR(100)
-        );
-    """)
-
-    # ── 4. Stream data via copy_expert ────────────────────────────────────────
-    print("Streaming data to PostgreSQL via COPY...")
+def replace_table(conn, rows: pd.DataFrame) -> None:
+    """Replace the raw table contents, or change nothing if any step fails."""
     buffer = io.StringIO()
-    df.to_csv(buffer, index=False, header=False)
+    rows.to_csv(buffer, index=False, header=False)
     buffer.seek(0)
 
-    copy_sql = """
-        COPY raw.online_retail_data(invoice_no, stock_code, description, quantity,
-                                     invoice_date, unit_price, customer_id, country)
-        FROM STDIN WITH CSV DELIMITER ','
-    """
-    cur.copy_expert(sql=copy_sql, file=buffer)
+    with conn, conn.cursor() as cur:
+        cur.execute(DDL)
+        cur.execute("TRUNCATE raw.online_retail_data;")
+        cur.copy_expert(
+            f"COPY raw.online_retail_data ({', '.join(LOAD_COLUMNS)}) FROM STDIN WITH CSV",
+            buffer,
+        )
+        if cur.rowcount != len(rows):
+            raise RuntimeError(f"Loaded {cur.rowcount} rows, expected {len(rows)}")
 
-    print("Data loaded successfully.")
 
-    # ── 5. Verify ─────────────────────────────────────────────────────────────
-    cur.execute("SELECT COUNT(*) FROM raw.online_retail_data;")
-    print(f"Verified row count: {cur.fetchone()[0]:,}")
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--path", type=Path, default=DEFAULT_PATH, help="workbook to load")
+    args = parser.parse_args()
 
-    cur.close()
-    conn.close()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    load_dotenv()
+
+    rows = load_sheets(args.path)
+    conn = psycopg2.connect(
+        host=os.environ["POSTGRES_HOST"],
+        port=os.environ["POSTGRES_PORT"],
+        dbname=os.environ["POSTGRES_DB"],
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+    )
+    try:
+        replace_table(conn, rows)
+    finally:
+        conn.close()
+    log.info("Loaded %s rows into raw.online_retail_data", f"{len(rows):,}")
 
 
 if __name__ == "__main__":

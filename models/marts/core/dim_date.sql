@@ -9,8 +9,7 @@ with date_range as (
 ),
 
 date_spine as (
-    select
-        generate_series(start_date, end_date, interval '1 day')::date as date_key
+    select generate_series(start_date, end_date, interval '1 day')::date as date_key
     from date_range
 )
 

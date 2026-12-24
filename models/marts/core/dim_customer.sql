@@ -17,7 +17,9 @@ customer_metrics as (
             (select today_date from today_logic) - max(invoice_date)
         ))::int                              as recency,
         count(distinct invoice_no)           as frequency,
-        sum(revenue)                         as monetary
+        sum(revenue)                         as monetary,
+        min(invoice_date)::date              as first_order_date,
+        max(invoice_date)::date              as last_order_date
     from orders
     group by 1
 ),
@@ -25,9 +27,9 @@ customer_metrics as (
 rfm_scores as (
     select
         *,
-        ntile(5) over (order by recency desc, customer_id)  as r_score,
-        ntile(5) over (order by frequency asc, customer_id) as f_score,
-        ntile(5) over (order by monetary asc, customer_id)  as m_score
+        ntile(5) over (order by recency desc, customer_id asc)  as r_score,
+        ntile(5) over (order by frequency asc, customer_id asc) as f_score,
+        ntile(5) over (order by monetary asc, customer_id asc)  as m_score
     from customer_metrics
 )
 
@@ -36,5 +38,6 @@ select
     segments.rfm_segment
 from rfm_scores
 left join {{ ref('rfm_segments') }} as segments
-    on rfm_scores.r_score = segments.r_score
-    and rfm_scores.f_score = segments.f_score
+    on
+        rfm_scores.r_score = segments.r_score
+        and rfm_scores.f_score = segments.f_score
