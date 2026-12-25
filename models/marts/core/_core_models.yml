@@ -169,6 +169,16 @@ models:
           - accepted_values:
               arguments:
                 values: [Champions, Promising, General, At Risk, Hibernating]
+      - name: returned_revenue
+        data_type: numeric
+        description: "Value of this customer's cancelled lines in GBP"
+        data_tests:
+          - not_null
+      - name: net_monetary
+        data_type: numeric
+        description: "monetary - returned_revenue. Can be negative when the sale predates the data. Scores and segments do not use it"
+        data_tests:
+          - not_null
 
   - name: dim_product
     description: >
@@ -229,3 +239,24 @@ models:
       - name: month_name
         data_type: text
         description: "Month name"
+
+unit_tests:
+  - name: customer_net_monetary
+    description: "Returns reduce net_monetary only, and customers with returns but no sales are left out"
+    model: dim_customer
+    given:
+      - input: ref('stg_online_retail__orders')
+        rows:
+          - {invoice_no: "1", customer_id: "10", invoice_date: "2011-01-01", revenue: 100}
+          - {invoice_no: "2", customer_id: "20", invoice_date: "2011-01-02", revenue: 50}
+      - input: ref('fact_returns')
+        rows:
+          - {customer_id: "10", returned_revenue: 60}
+          - {customer_id: "10", returned_revenue: 40}
+          - {customer_id: "30", returned_revenue: 5}
+      - input: ref('rfm_segments')
+        rows: []
+    expect:
+      rows:
+        - {customer_id: "10", monetary: 100, returned_revenue: 100, net_monetary: 0}
+        - {customer_id: "20", monetary: 50, returned_revenue: 0, net_monetary: 50}

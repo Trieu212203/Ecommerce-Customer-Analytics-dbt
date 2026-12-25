@@ -24,6 +24,14 @@ customer_metrics as (
     group by 1
 ),
 
+customer_returns as (
+    select
+        customer_id,
+        sum(returned_revenue) as returned_revenue
+    from {{ ref('fact_returns') }}
+    group by 1
+),
+
 rfm_scores as (
     select
         *,
@@ -35,9 +43,13 @@ rfm_scores as (
 
 select
     rfm_scores.*,
-    segments.rfm_segment
+    segments.rfm_segment,
+    coalesce(customer_returns.returned_revenue, 0) as returned_revenue,
+    rfm_scores.monetary - coalesce(customer_returns.returned_revenue, 0) as net_monetary
 from rfm_scores
 left join {{ ref('rfm_segments') }} as segments
     on
         rfm_scores.r_score = segments.r_score
         and rfm_scores.f_score = segments.f_score
+left join customer_returns
+    on rfm_scores.customer_id = customer_returns.customer_id

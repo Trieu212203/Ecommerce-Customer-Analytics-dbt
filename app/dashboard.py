@@ -38,7 +38,7 @@ def load(table: str) -> pd.DataFrame:
     finally:
         conn.close()
     for column in df.columns:
-        if column.endswith(("revenue", "value", "pct", "aov", "orders")):
+        if column.endswith(("revenue", "value", "pct", "customer", "orders")):
             df[column] = df[column].astype(float)
     return df
 
@@ -102,18 +102,18 @@ def overview() -> None:
 
 
 def customers() -> None:
-    segments = load("customer_segment_metrics").sort_values("total_revenue", ascending=False)
+    segments = load("customer_segment_metrics").sort_values("net_revenue", ascending=False)
     st.subheader("RFM segments")
     left, right = st.columns([3, 2])
-    left.altair_chart(bar_chart(segments, "total_revenue", "rfm_segment", "Revenue (£)"))
+    left.altair_chart(bar_chart(segments, "net_revenue", "rfm_segment", "Net revenue (£)"))
     right.dataframe(
-        segments[["rfm_segment", "total_customers", "total_orders", "aov"]],
+        segments[["rfm_segment", "total_customers", "total_orders", "net_revenue_per_customer"]],
         hide_index=True,
         column_config={
             "rfm_segment": "Segment",
             "total_customers": st.column_config.NumberColumn("Customers", format="localized"),
             "total_orders": st.column_config.NumberColumn("Orders", format="localized"),
-            "aov": st.column_config.NumberColumn("Avg order", format="£%.0f"),
+            "net_revenue_per_customer": st.column_config.NumberColumn("Net per customer", format="£%.0f"),
         },
     )
 
