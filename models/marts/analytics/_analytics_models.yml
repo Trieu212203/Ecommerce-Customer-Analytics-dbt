@@ -79,6 +79,15 @@ models:
       - name: aov
         data_type: numeric
         description: "total_revenue / total_orders"
+      - name: net_revenue
+        data_type: numeric
+        description: "total_revenue minus these customers' returns"
+        data_tests:
+          - total_matches:
+              arguments: {compare_to: ref('dim_customer'), compare_column: net_monetary}
+      - name: net_revenue_per_customer
+        data_type: numeric
+        description: "net_revenue / total_customers. Use this to compare what segments are worth"
 
   - name: customer_cohort_retention
     description: >

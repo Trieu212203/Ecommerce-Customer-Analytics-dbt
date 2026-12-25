@@ -14,7 +14,7 @@ A UK online gift retailer, December 2009 to 9 December 2011: £17.08M revenue, 3
 | **Sales peak in autumn.** September to November made 39% of January to November revenue in 2010 and 40% in 2011. | Plan stock and campaigns before September. |
 | **The UK makes 84% of revenue.** Ireland is next with 3.5%. | Test expansion in Ireland, the Netherlands and Germany, the three largest markets abroad. |
 
-**Limits.** Sales without a customer ID (£2.58M) are left out because RFM needs a customer. The data is observational, so the actions above are hypotheses to test, not proven effects.
+**Limits.** Revenue and spend above are before returns. A few large cancelled orders can inflate a segment's average, so compare segments on `net_revenue_per_customer` in `customer_segment_metrics`. Sales without a customer ID (£2.58M) are left out because RFM needs a customer. The data is observational, so the actions above are hypotheses to test, not proven effects.
 
 ## Overview
 
@@ -134,6 +134,7 @@ graph LR
         B --> F
         B --> G
         R --> M
+        M --> C
     end
 
     %% ======================
